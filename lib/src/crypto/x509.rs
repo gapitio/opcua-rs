@@ -286,6 +286,9 @@ impl X509 {
             .unwrap();
         let _ = builder.append_extension(extended_key_usage);
 
+        let basic_constraints = BasicConstraints::new().build().unwrap();
+        let _ = builder.append_extension(basic_constraints);
+
         builder
             .set_not_before(&Asn1Time::days_from_now(0).unwrap())
             .unwrap();
