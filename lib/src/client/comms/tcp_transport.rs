@@ -480,17 +480,29 @@ impl TcpTransport {
             (hello, read_state, write_state)
         };
 
-        write_state
-            .writer
-            .write_all(&hello.encode_to_vec())
-            .await
-            .map_err(|err| {
+        tokio::time::timeout(
+            tokio::time::Duration::from_millis(connect_timeout.into()),
+            write_state.writer.write_all(&hello.encode_to_vec()),
+        )
+        .await
+        .map(|result| {
+            result.map_err(|err| {
                 error!("Cannot send hello to server, err = {:?}", err);
                 StatusCode::BadCommunicationError
-            })?;
+            })
+        })
+        .map_err(|err| {
+            error!("send hello timed out, err = {:?}", err);
+            StatusCode::BadCommunicationError
+        })??;
         connection_state.set_state(ConnectionState::WaitingForAck);
-        match read_state.framed_read.next().await {
-            Some(Ok(Message::Acknowledge(ack))) => {
+        match tokio::time::timeout(
+            tokio::time::Duration::from_millis(connect_timeout.into()),
+            read_state.framed_read.next(),
+        )
+        .await
+        {
+            Ok(Some(Ok(Message::Acknowledge(ack)))) => {
                 // TODO revise our sizes and other things according to the ACK
                 log::trace!("Received acknowledgement: {:?}", ack)
             }
